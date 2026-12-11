@@ -10,8 +10,8 @@ android {
         applicationId = "org.asteroidos.sync"
         minSdk = 24
         targetSdk = 33
-        versionCode = 30
-        versionName = "0.29.1-fork.1"
+        versionCode = 31
+        versionName = "0.29.2-fork"
     }
     val releaseKeystore = System.getenv("ASTEROIDOS_KEYSTORE")
     signingConfigs {
