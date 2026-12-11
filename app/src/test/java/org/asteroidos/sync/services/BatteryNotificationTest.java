@@ -18,9 +18,11 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 import org.robolectric.util.ReflectionHelpers;
+import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
@@ -50,34 +52,51 @@ public class BatteryNotificationTest {
         service.handleUpdateBatteryPercentage(event);
     }
     private Notification notification() { return Shadows.shadowOf(manager).getNotification(2725); }
+    private String title() { return notification().extras.getCharSequence(Notification.EXTRA_TITLE).toString(); }
     private String text() { return notification().extras.getCharSequence(Notification.EXTRA_TEXT).toString(); }
+    private String subText() {
+        CharSequence value = notification().extras.getCharSequence(Notification.EXTRA_SUB_TEXT);
+        return value != null ? value.toString() : null;
+    }
 
-    @Test public void unknownBatteryDoesNotDisplayZero() { assertEquals("Connected to dory", text()); }
+    @Test public void unknownBatteryOmitsSubText() {
+        assertEquals("dory", title());
+        assertEquals("Connected", text());
+        assertNull(subText());
+    }
     @Test public void batteryUpdatesExistingNotification() {
         battery(82);
-        assertEquals("Connected to dory (battery 82%)", text());
+        assertEquals("dory", title());
+        assertEquals("Connected", text());
+        assertEquals("82%", subText());
         battery(81);
-        assertEquals("Connected to dory (battery 81%)", text());
+        assertEquals("81%", subText());
         assertEquals(1, Shadows.shadowOf(manager).getAllNotifications().size());
         assertTrue((notification().flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0);
     }
     @Test public void zeroAndHundredAreValid() {
         battery(0);
-        assertEquals("Connected to dory (battery 0%)", text());
+        assertEquals("0%", subText());
         battery(100);
-        assertEquals("Connected to dory (battery 100%)", text());
+        assertEquals("100%", subText());
     }
     @Test public void invalidValuesAreIgnored() {
         battery(42); battery(-1); battery(101); battery(255);
-        assertEquals("Connected to dory (battery 42%)", text());
+        assertEquals("42%", subText());
     }
     @Test public void reconnectDoesNotReuseOldBattery() {
         battery(64);
         service.onDeviceDisconnected(device, 0);
         assertEquals(-1, service.batteryPercentage);
+        assertEquals("Disconnected", text());
+        assertNull(subText());
         service.onDeviceConnecting(device);
+        assertEquals("Connecting…", text());
+        assertNull(subText());
         service.onDeviceConnected(device);
-        assertEquals("Connected to dory", text());
+        assertEquals("dory", title());
+        assertEquals("Connected", text());
+        assertNull(subText());
     }
     @Test public void batteryUpdateDoesNotSendConnectionStatus() {
         List<Integer> messages = new ArrayList<>();
@@ -88,8 +107,16 @@ public class BatteryNotificationTest {
         Shadows.shadowOf(Looper.getMainLooper()).idle();
         assertEquals(java.util.Collections.singletonList(SynchronizationService.MSG_SET_BATTERY_PERCENTAGE), messages);
     }
-    @Test @Config(qualifiers = "it") public void italianText() {
-        battery(73);
-        assertEquals("Connesso a dory (batteria 73%)", text());
+    @Test @Config(qualifiers = "fr") public void frenchLocaleFormatsPercentWithSpace() {
+        battery(82);
+        assertEquals("dory", title());
+        assertEquals("Connecté", text());
+        assertEquals(NumberFormat.getPercentInstance(Locale.FRENCH).format(0.82), subText());
+    }
+    @Test public void unnamedDeviceFallsBackToAppName() {
+        Shadows.shadowOf(device).setName(null);
+        service.onDeviceConnected(device);
+        assertEquals("AsteroidOS Sync", title());
+        assertEquals("Connected", text());
     }
 }

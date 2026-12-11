@@ -54,6 +54,7 @@ import org.asteroidos.sync.connectivity.SilentModeService;
 import org.asteroidos.sync.connectivity.TimeService;
 import org.asteroidos.sync.connectivity.WeatherService;
 
+import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -305,41 +306,47 @@ public class SynchronizationService extends Service implements IAsteroidDevice, 
     }
 
     private void showNotification() {
+        if (mDevice == null) return;
+
+        CharSequence title = getText(R.string.app_name);
+        try {
+            String deviceName = mDevice.getName();
+            if (deviceName != null && !deviceName.isEmpty()) {
+                title = deviceName;
+            }
+        } catch (SecurityException e) {
+            e.printStackTrace();
+        }
+
         String status = getString(R.string.disconnected);
-        if (mDevice != null) {
-            try {
-                if (mState == ConnectionState.STATUS_CONNECTING)
-                    status = getString(R.string.connecting_formatted, mDevice.getName());
-                else if (mState == ConnectionState.STATUS_CONNECTED) {
-                    if (batteryPercentage >= 0)
-                        status = getString(R.string.connected_battery_formatted, mDevice.getName(), batteryPercentage);
-                    else
-                        status = getString(R.string.connected_formatted, mDevice.getName());
-                }
-            } catch (SecurityException e) {
-                e.printStackTrace();
+        String battery = null;
+        if (mState == ConnectionState.STATUS_CONNECTING) {
+            status = getString(R.string.connecting);
+        } else if (mState == ConnectionState.STATUS_CONNECTED) {
+            status = getString(R.string.connected);
+            if (batteryPercentage >= 0) {
+                battery = NumberFormat.getPercentInstance().format(batteryPercentage / 100.0);
             }
         }
 
-        if (mDevice != null) {
-            Intent intent = new Intent(this, MainActivity.class);
-            PendingIntent contentIntent = PendingIntent.getActivity(this, 0,
-                    intent, PendingIntent.FLAG_UPDATE_CURRENT + PendingIntent.FLAG_IMMUTABLE);
+        Intent intent = new Intent(this, MainActivity.class);
+        PendingIntent contentIntent = PendingIntent.getActivity(this, 0,
+                intent, PendingIntent.FLAG_UPDATE_CURRENT + PendingIntent.FLAG_IMMUTABLE);
 
-            Notification notification = new NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
-                    .setSmallIcon(R.drawable.ic_stat_name)
-                    .setContentTitle(getText(R.string.app_name))
-                    .setContentText(status)
-                    .setContentIntent(contentIntent)
-                    .setOngoing(true)
-                    .setOnlyAlertOnce(true)
-                    .setPriority(Notification.PRIORITY_MIN)
-                    .setShowWhen(false)
-                    .build();
+        Notification notification = new NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_name)
+                .setContentTitle(title)
+                .setContentText(status)
+                .setSubText(battery)
+                .setContentIntent(contentIntent)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setPriority(Notification.PRIORITY_MIN)
+                .setShowWhen(false)
+                .build();
 
-            mNM.notify(NOTIFICATION, notification);
-            startForeground(NOTIFICATION, notification);
-        }
+        mNM.notify(NOTIFICATION, notification);
+        startForeground(NOTIFICATION, notification);
     }
 
     @Override
